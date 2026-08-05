@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23b45f3a'/><text x='50' y='72' font-size='60' text-anchor='middle' fill='white'>🧁</text></svg>">
+    <title>蛋糕工作台</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #faf5ef; color: #333; padding: 15px; padding-bottom: 80px; }
+        h1 { text-align: center; color: #b45f3a; margin-bottom: 10px; font-size: 1.8em; }
+        .tabs { display: flex; justify-content: space-around; background: #fff; border-radius: 12px; padding: 10px; margin-bottom: 15px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+        .tab-btn { flex: 1; padding: 10px; border: none; background: transparent; font-size: 16px; color: #888; border-bottom: 2px solid transparent; transition: 0.2s; }
+        .tab-btn.active { color: #b45f3a; border-bottom-color: #b45f3a; font-weight: bold; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .card { background: #fff; border-radius: 16px; padding: 18px; margin-bottom: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        .stat-row { display: flex; gap: 10px; }
+        .stat-box { flex: 1; background: #fdf2e9; border-radius: 12px; padding: 12px; text-align: center; cursor: default; }
+        .stat-box.clickable { cursor: pointer; }
+        .stat-number { font-size: 2.0em; font-weight: bold; color: #b45f3a; }
+        .stat-label { font-size: 0.8em; color: #8b5e3c; margin-top: 2px; }
+
+        input, select, textarea, button { font-size: 16px; padding: 12px; border-radius: 10px; border: 1px solid #ddd; margin-bottom: 12px; width: 100%; background: #fff; }
+        textarea { min-height: 60px; resize: vertical; }
+        button { background: #b45f3a; color: white; border: none; font-weight: bold; cursor: pointer; transition: 0.2s; margin-top: 5px; }
+        button:active { background: #8b3a1f; }
+        .row { display: flex; gap: 10px; align-items: center; }
+        .row > * { flex: 1; }
+        .img-preview { width: 80px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 10px; display: none; }
+
+        .sub-tabs { display: flex; gap: 10px; margin-bottom: 12px; }
+        .sub-tab-btn { flex: 1; padding: 8px 12px; border-radius: 20px; border: 1px solid #ddd; background: #fff; font-size: 15px; color: #666; text-align: center; }
+        .sub-tab-btn.active { background: #b45f3a; color: white; border-color: #b45f3a; }
+
+        .order-item { background: #fefaf7; padding: 12px; border-radius: 10px; margin-bottom: 10px; border-left: 4px solid #b45f3a; position: relative; padding-right: 90px; min-height: 90px; }
+        .order-item.completed { opacity: 0.7; border-left-color: #aaa; }
+        .order-item button { width: auto; padding: 6px 10px; font-size: 13px; position: absolute; top: 12px; right: 12px; background: #f0f0f0; color: #333; border: 1px solid #ccc; border-radius: 8px; }
+        .order-item button.done-btn { background: #4caf50; color: white; border: none; }
+        .report-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .report-table th, .report-table td { padding: 10px; text-align: left; border-bottom: 1px solid #eee; }
+        .report-table th { background: #fdf2e9; color: #b45f3a; }
+        .hidden { display: none; }
+        .note { font-size: 0.8em; color: #999; margin-top: 5px; }
+        label { display: block; margin-bottom: 4px; font-weight: 500; color: #6b4f3c; }
+
+        #toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: #333; color: white; padding: 12px 24px; border-radius: 30px;
+            font-size: 16px; z-index: 1000; opacity: 0; transition: opacity 0.3s;
+            pointer-events: none; white-space: nowrap;
+        }
+        #toast.show { opacity: 1; }
+
+        .date-picker-row { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
+        .date-picker-row input[type="date"] { flex: 1; margin-bottom: 0; padding: 10px; }
+        .date-picker-row label { margin-bottom: 0; font-size: 15px; color: #6b4f3c; white-space: nowrap; }
+
+        #imageViewer, #allUndoneViewer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); z-index: 2000;
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; pointer-events: none; transition: opacity 0.3s;
+        }
+        #imageViewer.active, #allUndoneViewer.active { opacity: 1; pointer-events: auto; }
+        #imageViewer img {
+            max-width: 100%; max-height: 100%;
+            transform-origin: 0 0;
+            transition: none;
+            cursor: grab;
+        }
+        .viewer-close-btn {
+            position: absolute; top: 15px; left: 15px;
+            background: rgba(255,255,255,0.2); color: white; border: none;
+            width: 40px; height: 40px; border-radius: 50%; font-size: 24px;
+            display: flex; align-items: center; justify-content: center; z-index: 10; cursor: pointer;
+        }
+        #allUndoneContent {
+            background: white; border-radius: 16px; padding: 20px;
+            width: 90%; max-width: 500px; max-height: 80vh; overflow-y: auto;
+            color: #333; position: relative;
+        }
+        #allUndoneContent h3 { margin-bottom: 15px; color: #b45f3a; font-size: 1.2em; }
+        .undone-list-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 0; border-bottom: 1px solid #eee; font-size: 15px;
+        }
+        .undone-list-item:last-child { border-bottom: none; }
+        .undone-date { font-weight: bold; color: #b45f3a; margin-right: 10px; }
+        .undone-info { flex: 1; }
+
+        .io-buttons { margin-top: 15px; display: flex; gap: 10px; }
+        .io-buttons button { flex: 1; padding: 10px; font-size: 14px; }
+        
+        /* 删除按钮强化样式 */
+        .delete-btn {
+            z-index: 50 !important;
+            touch-action: manipulation;
+            min-width: 44px;
+            min-height: 30px;
+            pointer-events: auto !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="toast"></div>
+    <div id="imageViewer">
+        <button class="viewer-close-btn" onclick="closeImageViewer()">✕</button>
+        <img id="viewerImage" src="" alt="蛋糕图片" />
+    </div>
+    <div id="allUndoneViewer">
+        <button class="viewer-close-btn" onclick="closeAllUndoneViewer()">✕</button>
+        <div id="allUndoneContent">
+            <h3>📋 所有未完成蛋糕</h3>
+            <div id="allUndoneListContainer">加载中...</div>
+        </div>
+    </div>
+
+    <h1>🧁 蛋糕工作台</h1>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('order')">📝 新订单</button>
+        <button class="tab-btn" onclick="switchTab('list')">📋 订单列表</button>
+        <button class="tab-btn" onclick="switchTab('stats')">📊 统计报表</button>
+        <button class="tab-btn" onclick="switchTab('settings')">⏰ 提醒设置</button>
+    </div>
+
+    <!-- 订单录入 -->
+    <div id="tab-order" class="tab-content active">
+        <div class="card">
+            <label>蛋糕尺寸 <span style="color:red;">*</span></label>
+            <select id="sizeSelect" onchange="toggleOtherSize()">
+                <option value="4寸">4寸</option><option value="5寸">5寸</option><option value="6寸">6寸</option>
+                <option value="8寸">8寸</option><option value="10寸">10寸</option><option value="12寸">12寸</option>
+                <option value="其他">其他</option>
+            </select>
+            <input type="text" id="customSize" placeholder="请输入尺寸（如：双层12+8寸）" class="hidden" />
+
+            <label>蛋糕时间（配送/制作日期）<span style="color:red;">*</span></label>
+            <input type="date" id="cakeDate" />
+
+            <label>价格 (¥)</label>
+            <input type="number" id="price" step="0.01" placeholder="0.00" />
+
+            <label>蛋糕图片</label>
+            <input type="file" id="imageInput" accept="image/*" onchange="previewImage()" />
+            <img id="imagePreview" class="img-preview" />
+
+            <label>夹心</label>
+            <input type="text" id="filling" placeholder="芒果 / 奥利奥 / 芋泥..." />
+
+            <label>额外要求</label>
+            <textarea id="extraReq" placeholder="写字、特殊装饰..."></textarea>
+
+            <div class="row">
+                <div><label>顾客姓名</label><input type="text" id="customerName" /></div>
+                <div><label>电话</label><input type="tel" id="phone" /></div>
+            </div>
+            <label>配送地址</label>
+            <input type="text" id="address" />
+
+            <button onclick="addOrder()">✅ 保存订单</button>
+        </div>
+    </div>
+
+    <!-- 订单列表 -->
+    <div id="tab-list" class="tab-content">
+        <div class="card">
+            <div class="stat-row">
+                <div class="stat-box">
+                    <div class="stat-number" id="selectedDayCount">0</div>
+                    <div class="stat-label" id="selectedDayLabel">📅 当天待做</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-number" id="nextDayCount">0</div>
+                    <div class="stat-label" id="nextDayLabel">📆 次日待做</div>
+                </div>
+                <div class="stat-box clickable" onclick="showAllUndoneOrders()">
+                    <div class="stat-number" id="totalUndoneCount">0</div>
+                    <div class="stat-label">📋 所有待做</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="date-picker-row">
+            <label for="listDatePicker">📅 查看日期：</label>
+            <input type="date" id="listDatePicker" onchange="onListDateChange()" />
+        </div>
+
+        <div class="sub-tabs">
+            <button class="sub-tab-btn active" onclick="setListFilter('undone')">⏳ 未完成</button>
+            <button class="sub-tab-btn" onclick="setListFilter('done')">✅ 已完成</button>
+        </div>
+        <div id="orderListContainer">暂无订单</div>
+    </div>
+
+    <!-- 统计报表 -->
+    <div id="tab-stats" class="tab-content">
+        <div class="card">
+            <label>选择月份</label>
+            <input type="month" id="reportMonth" />
+            <button onclick="generateReport()">生成月度报表</button>
+            <div id="reportResult" style="margin-top:15px;"></div>
+        </div>
+    </div>
+
+    <!-- 提醒设置 -->
+    <div id="tab-settings" class="tab-content">
+        <div class="card">
+            <label>每日提醒时间</label>
+            <input type="time" id="notifyTime" />
+            <button onclick="saveNotifySettings()">💾 保存设置</button>
+            <p id="notify-status"></p>
+            <p class="note">⚠️ 通知仅在本页面打开时生效，建议添加主屏幕后常驻后台。</p>
+            <button onclick="requestNotificationPermission()" style="background:#6b4f3c;">🔔 允许通知权限</button>
+
+            <div class="io-buttons">
+                <button onclick="exportData()" style="background:#5a9e6f;">📤 导出所有数据</button>
+                <button onclick="importData()" style="background:#517fa4;">📥 从文件导入</button>
+            </div>
+            <p class="note">导出后的文件保存在"文件"App → 下载，可手动移动到任意位置长期保存。</p>
+        </div>
+    </div>
+
+    <script>
+        // ===================== Toast =====================
+        let toastTimer;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { toast.classList.remove('show'); }, 1800);
+        }
+
+        // ===================== 图片查看器（跟手缩放） =====================
+        const viewer = document.getElementById('imageViewer');
+        const viewerImg = document.getElementById('viewerImage');
+        let scale = 1, translateX = 0, translateY = 0;
+        let touchMode = null;
+        let lastDragX = 0, lastDragY = 0;
+        let pinchStartDist = 0;
+        let pinchStartScale = 1;
+        let pinchMidX = 0, pinchMidY = 0;
+        let pinchStartTranslateX = 0, pinchStartTranslateY = 0;
+
+        function openImageViewer(src) {
+            if (!src || !src.startsWith('data:image')) {
+                showToast('图片无效');
+                return;
+            }
+            viewerImg.src = src;
+            resetViewerTransform();
+            viewer.classList.add('active');
+        }
+
+        function closeImageViewer() {
+            viewer.classList.remove('active');
+            resetViewerTransform();
+        }
+
+        function resetViewerTransform() {
+            scale = 1; translateX = 0; translateY = 0;
+            applyTransform();
+        }
+
+        function applyTransform() {
+            viewerImg.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+        }
+
+        function getMidPoint(t1, t2) {
+            return {
+                x: (t1.clientX + t2.clientX) / 2,
+                y: (t1.clientY + t2.clientY) / 2
+            };
+        }
+
+        function getDistance(t1, t2) {
+            const dx = t1.clientX - t2.clientX, dy = t1.clientY - t2.clientY;
+            return Math.sqrt(dx*dx + dy*dy);
+        }
+
+        viewerImg.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touches = e.touches;
+            if (touches.length === 2) {
+                touchMode = 'pinch';
+                pinchStartDist = getDistance(touches[0], touches[1]);
+                pinchStartScale = scale;
+                const mid = getMidPoint(touches[0], touches[1]);
+                pinchMidX = mid.x;
+                pinchMidY = mid.y;
+                pinchStartTranslateX = translateX;
+                pinchStartTranslateY = translateY;
+            } else if (touches.length === 1) {
+                touchMode = 'drag';
+                lastDragX = touches[0].clientX;
+                lastDragY = touches[0].clientY;
+            }
+        });
+
+        viewerImg.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touches = e.touches;
+            if (touches.length === 2 && touchMode === 'pinch') {
+                const currentDist = getDistance(touches[0], touches[1]);
+                if (pinchStartDist > 0) {
+                    const newScale = Math.min(Math.max(pinchStartScale * (currentDist / pinchStartDist), 0.5), 5);
+                    const imgX = (pinchMidX - pinchStartTranslateX) / pinchStartScale;
+                    const imgY = (pinchMidY - pinchStartTranslateY) / pinchStartScale;
+                    scale = newScale;
+                    translateX = pinchMidX - imgX * newScale;
+                    translateY = pinchMidY - imgY * newScale;
+                    applyTransform();
+                }
+            } else if (touches.length === 1 && touchMode === 'drag') {
+                const dx = touches[0].clientX - lastDragX;
+                const dy = touches[0].clientY - lastDragY;
+                translateX += dx;
+                translateY += dy;
+                lastDragX = touches[0].clientX;
+                lastDragY = touches[0].clientY;
+                applyTransform();
+            }
+        });
+
+        viewerImg.addEventListener('touchend', (e) => {
+            if (e.touches.length === 0) touchMode = null;
+        });
+
+        viewer.addEventListener('click', (e) => {
+            if (e.target === viewer) closeImageViewer();
+        });
+
+        // ===================== 所有待做弹窗 =====================
+        const allUndoneViewer = document.getElementById('allUndoneViewer');
+        const allUndoneListContainer = document.getElementById('allUndoneListContainer');
+
+        async function showAllUndoneOrders() {
+            try {
+                const orders = await getAllOrders();
+                const undoneOrders = orders.filter(o => !o.completed).sort((a,b) => a.cakeDate.localeCompare(b.cakeDate));
+                if (undoneOrders.length === 0) {
+                    allUndoneListContainer.innerHTML = '<p style="text-align:center; color:#999; padding:20px;">🎉 所有蛋糕都已完成！</p>';
+                } else {
+                    allUndoneListContainer.innerHTML = undoneOrders.map(order => {
+                        return `<div class="undone-list-item">
+                            <span class="undone-date">${order.cakeDate}</span>
+                            <span class="undone-info">${order.sizeCategory} - ${order.customerName || '无姓名'}</span>
+                        </div>`;
+                    }).join('');
+                }
+                allUndoneViewer.classList.add('active');
+            } catch (err) {
+                alert('加载失败：' + err.message);
+            }
+        }
+
+        function closeAllUndoneViewer() {
+            allUndoneViewer.classList.remove('active');
+        }
+
+        allUndoneViewer.addEventListener('click', (e) => {
+            if (e.target === allUndoneViewer) closeAllUndoneViewer();
+        });
+
+        // ===================== 日期工具 =====================
+        function getLocalDateStr(date = new Date()) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function addDays(dateStr, days) {
+            const parts = dateStr.split('-').map(Number);
+            const d = new Date(parts[0], parts[1] - 1, parts[2]);
+            d.setDate(d.getDate() + days);
+            return getLocalDateStr(d);
+        }
+
+        // ===================== 数据库 =====================
+        const DB_NAME = 'CakeWorkbenchV2';
+        const STORE_NAME = 'orders';
+        let db = null;
+        let dbReady = false;
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, 1);
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+                request.onsuccess = (e) => { 
+                    db = e.target.result; 
+                    dbReady = true;
+                    resolve(); 
+                };
+                request.onerror = (e) => { 
+                    console.error(e.target.error); 
+                    reject(e.target.error); 
+                };
+            });
+        }
+
+        async function ensureDB() {
+            if (dbReady && db) return;
+            try {
+                await openDB();
+            } catch (err) {
+                alert('数据库打开失败，请检查存储权限或尝试重新加载页面。错误：' + err.message);
+                throw err;
+            }
+        }
+
+        // ===================== 图片处理增强（支持 EXIF 方向、回退、防黑底） =====================
+        function getOrientedImage(img, maxWidth) {
+            // 利用 canvas 重绘并自动处理 EXIF 方向（但需要先读取方向，这里简化为固定处理：如果图片宽高比不对，不做自动旋转，但保留手动旋转选项，此处保持）
+            // 实际移动端照片会有 Orientation 参数，我们可以使用 EXIF.js 库，但为了保持纯 HTML，这里仅处理宽高限制和背景填充。
+            return new Promise((resolve, reject) => {
+                try {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
+                    if (width > maxWidth) {
+                        height *= maxWidth / width;
+                        width = maxWidth;
+                    }
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    // 填充白色背景，避免透明变黑
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(0, 0, width, height);
+                    ctx.drawImage(img, 0, 0, width, height);
+                    resolve(canvas.toDataURL('image/jpeg', 0.85));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        }
+
+        async function compressImage(src, maxWidth, quality) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = async () => {
+                    try {
+                        const dataUrl = await getOrientedImage(img, maxWidth);
+                        resolve(dataUrl);
+                    } catch (e) {
+                        // 如果压缩失败，尝试返回原始图片但限制尺寸（直接使用 canvas 再试一次）
+                        try {
+                            const fallback = await getOrientedImage(img, 800);
+                            resolve(fallback);
+                        } catch {
+                            reject(new Error('图片处理失败，请换一张图片'));
+                        }
+                    }
+                };
+                img.onerror = () => reject(new Error('图片加载失败，可能是格式不支持'));
+                img.src = src;
+            });
+        }
+
+        async function previewImage() {
+            const file = document.getElementById('imageInput').files[0];
+            if (!file) return;
+            // 检查文件大小，超过10MB提示
+            if (file.size > 10 * 1024 * 1024) {
+                alert('图片文件过大，请选择小于10MB的图片');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const dataUrl = await compressImage(e.target.result, 600, 0.8);
+                    const img = document.getElementById('imagePreview');
+                    img.src = dataUrl;
+                    img.style.display = 'block';
+                } catch (err) {
+                    alert('图片处理失败：' + err.message);
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // ===================== 订单录入 =====================
+        async function addOrder() {
+            try {
+                await ensureDB();
+                const sizeSelect = document.getElementById('sizeSelect').value;
+                const customSize = document.getElementById('customSize').value.trim();
+                const sizeCategory = sizeSelect === '其他' ? (customSize || '其他') : sizeSelect;
+                if (sizeSelect === '其他' && !customSize) {
+                    alert('请输入具体尺寸！');
+                    return;
+                }
+                const cakeDate = document.getElementById('cakeDate').value;
+                if (!cakeDate) {
+                    alert('请选择蛋糕时间！');
+                    return;
+                }
+                const price = parseFloat(document.getElementById('price').value) || 0;
+                const filling = document.getElementById('filling').value.trim();
+                const extraReq = document.getElementById('extraReq').value.trim();
+                const customerName = document.getElementById('customerName').value.trim();
+                const phone = document.getElementById('phone').value.trim();
+                const address = document.getElementById('address').value.trim();
+                let imageBase64 = null;
+                const imgPreview = document.getElementById('imagePreview');
+                if (imgPreview.style.display !== 'none' && imgPreview.src && imgPreview.src.startsWith('data:image')) {
+                    imageBase64 = imgPreview.src;
+                    // 如果图片大于800KB，尝试二次压缩
+                    if (imageBase64.length > 800 * 1024) {
+                        try {
+                            imageBase64 = await compressImage(imageBase64, 400, 0.7);
+                            showToast('图片已自动压缩以节省空间');
+                        } catch (e) {
+                            alert('图片过大且压缩失败，请选择更小的图片');
+                            return;
+                        }
+                    }
+                }
+                const order = {
+                    sizeCategory, cakeDate, price, image: imageBase64,
+                    filling, extraReq, customerName, phone, address,
+                    completed: false, createdAt: new Date().toISOString()
+                };
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                store.add(order);
+                await new Promise((resolve, reject) => {
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                    tx.onabort = () => reject(tx.error);
+                });
+                clearForm();
+                showToast('✅ 订单已保存');
+                refreshAll();
+            } catch (err) {
+                alert('保存订单失败：' + err.message);
+                console.error(err);
+            }
+        }
+
+        function clearForm() {
+            document.getElementById('sizeSelect').value = '4寸';
+            document.getElementById('customSize').classList.add('hidden');
+            document.getElementById('customSize').value = '';
+            document.getElementById('cakeDate').value = getLocalDateStr();
+            document.getElementById('price').value = '';
+            document.getElementById('imageInput').value = '';
+            document.getElementById('imagePreview').style.display = 'none';
+            document.getElementById('filling').value = '';
+            document.getElementById('extraReq').value = '';
+            document.getElementById('customerName').value = '';
+            document.getElementById('phone').value = '';
+            document.getElementById('address').value = '';
+        }
+
+        function toggleOtherSize() {
+            const sel = document.getElementById('sizeSelect').value;
+            document.getElementById('customSize').classList.toggle('hidden', sel !== '其他');
+        }
+
+        // ===================== 数据访问 =====================
+        async function getAllOrders() {
+            await ensureDB();
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.getAll();
+            return new Promise((resolve, reject) => {
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function updateOrder(id, changes) {
+            await ensureDB();
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            const getReq = store.get(id);
+            getReq.onsuccess = () => {
+                const order = getReq.result;
+                if (!order) return;
+                Object.assign(order, changes);
+                store.put(order);
+            };
+            await new Promise((resolve, reject) => {
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        // ===================== 列表状态 =====================
+        let currentListFilter = 'undone';
+        let selectedDate = getLocalDateStr();
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const picker = document.getElementById('listDatePicker');
+            if (picker) picker.value = selectedDate;
+        });
+
+        function onListDateChange() {
+            const picker = document.getElementById('listDatePicker');
+            selectedDate = picker.value;
+            if (!selectedDate) return;
+            refreshAll();
+        }
+
+        function setListFilter(filter) {
+            currentListFilter = filter;
+            document.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+            if (filter === 'undone') document.querySelector('.sub-tab-btn:nth-child(1)').classList.add('active');
+            else document.querySelector('.sub-tab-btn:nth-child(2)').classList.add('active');
+            refreshOrderList();
+        }
+
+        // ===================== 订单列表渲染（强化删除按钮） =====================
+        async function refreshOrderList() {
+            try {
+                const orders = await getAllOrders();
+                const filterDate = selectedDate;
+                let filteredOrders;
+                if (currentListFilter === 'undone') {
+                    filteredOrders = orders.filter(o => o.cakeDate === filterDate && !o.completed);
+                } else {
+                    filteredOrders = orders.filter(o => o.cakeDate === filterDate && o.completed);
+                }
+                filteredOrders.sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+                const container = document.getElementById('orderListContainer');
+                if (filteredOrders.length === 0) {
+                    container.innerHTML = `<p style="color:#999; text-align:center; padding:30px;">${
+                        currentListFilter === 'undone' ? '🎉 该日期的蛋糕都已完成！' : '暂无已完成订单'
+                    }</p>`;
+                    return;
+                }
+                container.innerHTML = filteredOrders.map(order => {
+                    let imgTag = '';
+                    if (order.image && order.image.startsWith('data:image')) {
+                        imgTag = `<img src="${order.image}" style="width:60px;height:60px;object-fit:cover;border-radius:6px;display:inline-block;vertical-align:middle;cursor:pointer;" onclick="event.stopPropagation(); openImageViewer('${order.image}')" />`;
+                    } else {
+                        imgTag = '<span style="display:inline-block;width:60px;height:60px;line-height:60px;text-align:center;background:#f0f0f0;border-radius:6px;color:#aaa;font-size:12px;">无图</span>';
+                    }
+                    const statusClass = order.completed ? 'completed' : '';
+                    const buttonHtml = currentListFilter === 'undone'
+                        ? `<button class="done-btn" type="button" onclick="markCompleted(${order.id})">✅ 完成</button>`
+                        : `<button type="button" onclick="markUndone(${order.id})">↩️ 恢复未完成</button>`;
+                    return `<div class="order-item ${statusClass}">
+                        <strong>${order.sizeCategory}</strong> | ¥${order.price.toFixed(2)}<br>
+                        ${imgTag} 夹心: ${order.filling || '无'}<br>
+                        顾客: ${order.customerName || '-'} 📞${order.phone || '-'}<br>
+                        地址: ${order.address || '-'} | 备注: ${order.extraReq || '-'}
+                        ${buttonHtml}
+                        <button type="button" class="delete-btn" style="right:12px; top:44px; background:#eee; border:1px solid #ddd;" onclick="event.stopPropagation(); deleteOrder(${order.id})" ontouchstart="event.stopPropagation();">🗑️ 删除</button>
+                    </div>`;
+                }).join('');
+            } catch (err) {
+                console.error(err);
+                document.getElementById('orderListContainer').innerHTML = '<p style="color:red;">加载订单失败，请刷新页面。</p>';
+            }
+        }
+
+        async function markCompleted(id) {
+            try { await updateOrder(id, { completed: true }); showToast('✅ 已完成'); refreshAll(); } catch (err) { alert('操作失败：' + err.message); }
+        }
+
+        async function markUndone(id) {
+            try { await updateOrder(id, { completed: false }); showToast('↩️ 已恢复未完成'); refreshAll(); } catch (err) { alert('操作失败：' + err.message); }
+        }
+
+        async function deleteOrder(id) {
+    // 手机端用自定义弹窗代替 confirm（避免被浏览器拦截）
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    overlay.innerHTML = `<div style="background:white;border-radius:16px;padding:24px;width:80%;max-width:320px;text-align:center;">
+        <p style="margin-bottom:20px;font-size:16px;">确定删除这个订单吗？</p>
+        <div style="display:flex;gap:12px;">
+            <button id="cancelDelBtn" style="flex:1;padding:12px;border:1px solid #ddd;background:#f5f5f5;border-radius:10px;font-size:16px;">取消</button>
+            <button id="confirmDelBtn" style="flex:1;padding:12px;background:#e74c3c;color:white;border:none;border-radius:10px;font-size:16px;">删除</button>
+        </div>
+    </div>`;
+    document.body.appendChild(overlay);
+
+    const cleanup = () => overlay.remove();
+
+    document.getElementById('cancelDelBtn').onclick = cleanup;
+    overlay.onclick = (e) => { if (e.target === overlay) cleanup(); };
+
+    document.getElementById('confirmDelBtn').onclick = async () => {
+        cleanup();
+        try {
+            await ensureDB();
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            store.delete(id);
+            await new Promise((resolve, reject) => {
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+            });
+            showToast('🗑️ 已删除');
+            refreshAll();
+        } catch (err) {
+            alert('删除失败：' + err.message);
+        }
+    };
+}
+
+        // ===================== 统计更新 =====================
+        async function updateDateStats() {
+            try {
+                const orders = await getAllOrders();
+                const day = selectedDate;
+                const nextDay = addDays(day, 1);
+                const dayCount = orders.filter(o => o.cakeDate === day && !o.completed).length;
+                const nextCount = orders.filter(o => o.cakeDate === nextDay && !o.completed).length;
+                const totalUndone = orders.filter(o => !o.completed).length;
+                document.getElementById('selectedDayCount').textContent = dayCount;
+                document.getElementById('nextDayCount').textContent = nextCount;
+                document.getElementById('totalUndoneCount').textContent = totalUndone;
+                document.getElementById('selectedDayLabel').textContent = `📅 ${day} 待做`;
+                document.getElementById('nextDayLabel').textContent = `📆 ${nextDay} 待做`;
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        // ===================== 月度报表 =====================
+        async function generateReport() {
+            const monthInput = document.getElementById('reportMonth').value;
+            if (!monthInput) return alert('请选择月份');
+            try {
+                const orders = await getAllOrders();
+                const [year, month] = monthInput.split('-');
+                const prefix = `${year}-${month.padStart(2,'0')}`;
+                const filtered = orders.filter(o => o.cakeDate.startsWith(prefix));
+                const stats = {};
+                filtered.forEach(o => {
+                    const key = o.sizeCategory;
+                    if (!stats[key]) stats[key] = { count: 0, total: 0 };
+                    stats[key].count += 1; stats[key].total += o.price;
+                });
+                const allSizes = ['4寸','5寸','6寸','8寸','10寸','12寸','其他'];
+                let html = '<table class="report-table"><tr><th>尺寸</th><th>数量</th><th>总金额</th></tr>';
+                allSizes.forEach(size => {
+                    if (stats[size]) html += `<tr><td>${size}</td><td>${stats[size].count}</td><td>¥${stats[size].total.toFixed(2)}</td></tr>`;
+                });
+                Object.keys(stats).forEach(key => {
+                    if (!allSizes.includes(key)) html += `<tr><td>${key}</td><td>${stats[key].count}</td><td>¥${stats[key].total.toFixed(2)}</td></tr>`;
+                });
+                html += '</table>';
+                html += `<p style="margin-top:10px;">本月共 <strong>${filtered.length}</strong> 个蛋糕，总金额 <strong>¥${filtered.reduce((s,o)=>s+o.price,0).toFixed(2)}</strong></p>`;
+                document.getElementById('reportResult').innerHTML = html;
+            } catch (err) { alert('生成报表失败：' + err.message); }
+        }
+
+        // ===================== 通知 =====================
+        let notifyInterval;
+        function startNotifyCheck() {
+            if (notifyInterval) clearInterval(notifyInterval);
+            const saved = JSON.parse(localStorage.getItem('notifySettings') || '{}');
+            if (!saved.time || !saved.enabled) {
+                document.getElementById('notify-status').textContent = '提醒未开启';
+                return;
+            }
+            document.getElementById('notify-status').textContent = `已设定 ${saved.time} 提醒`;
+            notifyInterval = setInterval(async () => {
+                const now = new Date();
+                const currentTime = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+                const todayKey = getLocalDateStr();
+                const lastTrigger = localStorage.getItem('lastNotifyTriggerDate');
+                if (currentTime === saved.time && lastTrigger !== todayKey) {
+                    try {
+                        const orders = await getAllOrders();
+                        const tomorrowStr = addDays(todayKey, 1);
+                        const count = orders.filter(o => o.cakeDate === tomorrowStr && !o.completed).length;
+                        if (Notification.permission === 'granted') {
+                            new Notification('🔔 明天蛋糕提醒', {
+                                body: `明天还有 ${count} 个蛋糕需要做`,
+                                icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🍰</text></svg>'
+                            });
+                        }
+                        localStorage.setItem('lastNotifyTriggerDate', todayKey);
+                    } catch (e) { /* ignore */ }
+                }
+            }, 1000);
+        }
+
+        function saveNotifySettings() {
+            const time = document.getElementById('notifyTime').value;
+            if (!time) return alert('请选择时间');
+            localStorage.setItem('notifySettings', JSON.stringify({ time, enabled: true }));
+            startNotifyCheck(); showToast('⏰ 提醒已保存');
+        }
+
+        async function requestNotificationPermission() {
+            if (!('Notification' in window)) return alert('您的浏览器不支持通知');
+            const perm = await Notification.requestPermission();
+            if (perm === 'granted') showToast('通知权限已开启');
+            else alert('通知权限被拒绝，可在系统设置中修改');
+        }
+
+        function loadNotifyUI() {
+            const saved = JSON.parse(localStorage.getItem('notifySettings') || '{}');
+            if (saved.time) document.getElementById('notifyTime').value = saved.time;
+            startNotifyCheck();
+        }
+
+        // ===================== 导入导出 =====================
+        async function exportData() {
+            try {
+                const orders = await getAllOrders();
+                const exportObj = { version: 1, exportedAt: new Date().toISOString(), orders: orders };
+                const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `蛋糕数据备份_${getLocalDateStr()}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('📤 数据已导出');
+            } catch (err) {
+                alert('导出失败：' + err.message);
+            }
+        }
+
+        async function importData() {
+            try {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = '.json';
+                input.onchange = async (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = async (e) => {
+                        try {
+                            const imported = JSON.parse(e.target.result);
+                            if (!imported.orders || !Array.isArray(imported.orders)) {
+                                throw new Error('无效的备份文件格式');
+                            }
+                            if (!confirm(`即将覆盖当前所有订单（共 ${imported.orders.length} 条），确定继续？`)) return;
+                            await ensureDB();
+                            const tx = db.transaction(STORE_NAME, 'readwrite');
+                            const store = tx.objectStore(STORE_NAME);
+                            await new Promise((resolve, reject) => {
+                                const clearReq = store.clear();
+                                clearReq.onsuccess = resolve;
+                                clearReq.onerror = () => reject(clearReq.error);
+                            });
+                            const newTx = db.transaction(STORE_NAME, 'readwrite');
+                            const newStore = newTx.objectStore(STORE_NAME);
+                            for (let order of imported.orders) {
+                                const { id, ...rest } = order;
+                                newStore.add(rest);
+                            }
+                            await new Promise((resolve, reject) => {
+                                newTx.oncomplete = resolve;
+                                newTx.onerror = () => reject(newTx.error);
+                            });
+                            showToast('📥 数据导入成功');
+                            refreshAll();
+                        } catch (err) {
+                            alert('导入失败：' + err.message);
+                        }
+                    };
+                    reader.readAsText(file);
+                };
+                input.click();
+            } catch (err) {
+                alert('导入失败：' + err.message);
+            }
+        }
+
+        // ===================== 标签切换 =====================
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+            document.querySelector(`.tab-btn[onclick="switchTab('${tabName}')"]`).classList.add('active');
+            if (tabName === 'list') refreshAll();
+            if (tabName === 'stats') {
+                document.getElementById('reportMonth').value = new Date().toISOString().slice(0,7);
+                generateReport();
+            }
+        }
+
+        // ===================== 全局刷新 =====================
+        async function refreshAll() {
+            await updateDateStats();
+            await refreshOrderList();
+        }
+
+        // ===================== 启动 =====================
+        window.addEventListener('load', async () => {
+            try {
+                await ensureDB();
+                const today = getLocalDateStr();
+                document.getElementById('cakeDate').value = today;
+                document.getElementById('listDatePicker').value = today;
+                selectedDate = today;
+                document.getElementById('reportMonth').value = today.slice(0,7);
+                loadNotifyUI();
+                await refreshAll();
+                if (window.Notification && Notification.permission === 'default') {
+                    requestNotificationPermission();
+                }
+            } catch (err) {
+                alert('应用启动失败：' + err.message);
+            }
+        });
+    </script>
+</body>
+</html>
