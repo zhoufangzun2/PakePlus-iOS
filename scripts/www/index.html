@@ -419,6 +419,48 @@
             }
         }
 
+        // ===================== 新增：localStorage 自动备份与恢复 =====================
+        async function backupToLocalStorage() {
+            try {
+                const orders = await getAllOrders();
+                localStorage.setItem('cake_orders_backup', JSON.stringify(orders));
+            } catch (e) {
+                console.warn('备份到 localStorage 失败', e);
+            }
+        }
+
+        async function syncOrdersToIndexedDB(orders) {
+            await ensureDB();
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            store.clear();
+            for (const order of orders) {
+                store.add(order);
+            }
+            await new Promise((resolve, reject) => {
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        async function restoreFromLocalStorageIfNeeded() {
+            try {
+                const orders = await getAllOrders();
+                if (orders.length === 0) {
+                    const backup = localStorage.getItem('cake_orders_backup');
+                    if (backup) {
+                        const parsed = JSON.parse(backup);
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            await syncOrdersToIndexedDB(parsed);
+                            showToast('📂 已从本地备份恢复数据');
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('恢复数据失败', e);
+            }
+        }
+
         // ===================== 图片处理增强（支持 EXIF 方向、回退、防黑底） =====================
         function getOrientedImage(img, maxWidth) {
             // 利用 canvas 重绘并自动处理 EXIF 方向（但需要先读取方向，这里简化为固定处理：如果图片宽高比不对，不做自动旋转，但保留手动旋转选项，此处保持）
@@ -542,7 +584,8 @@
                 });
                 clearForm();
                 showToast('✅ 订单已保存');
-                refreshAll();
+                await refreshAll();
+                backupToLocalStorage();   // 新增备份
             } catch (err) {
                 alert('保存订单失败：' + err.message);
                 console.error(err);
@@ -668,49 +711,64 @@
         }
 
         async function markCompleted(id) {
-            try { await updateOrder(id, { completed: true }); showToast('✅ 已完成'); refreshAll(); } catch (err) { alert('操作失败：' + err.message); }
+            try { 
+                await updateOrder(id, { completed: true }); 
+                showToast('✅ 已完成'); 
+                await refreshAll(); 
+                backupToLocalStorage();   // 新增备份
+            } catch (err) { 
+                alert('操作失败：' + err.message); 
+            }
         }
 
         async function markUndone(id) {
-            try { await updateOrder(id, { completed: false }); showToast('↩️ 已恢复未完成'); refreshAll(); } catch (err) { alert('操作失败：' + err.message); }
+            try { 
+                await updateOrder(id, { completed: false }); 
+                showToast('↩️ 已恢复未完成'); 
+                await refreshAll(); 
+                backupToLocalStorage();   // 新增备份
+            } catch (err) { 
+                alert('操作失败：' + err.message); 
+            }
         }
 
         async function deleteOrder(id) {
-    // 手机端用自定义弹窗代替 confirm（避免被浏览器拦截）
-    const overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;';
-    overlay.innerHTML = `<div style="background:white;border-radius:16px;padding:24px;width:80%;max-width:320px;text-align:center;">
-        <p style="margin-bottom:20px;font-size:16px;">确定删除这个订单吗？</p>
-        <div style="display:flex;gap:12px;">
-            <button id="cancelDelBtn" style="flex:1;padding:12px;border:1px solid #ddd;background:#f5f5f5;border-radius:10px;font-size:16px;">取消</button>
-            <button id="confirmDelBtn" style="flex:1;padding:12px;background:#e74c3c;color:white;border:none;border-radius:10px;font-size:16px;">删除</button>
-        </div>
-    </div>`;
-    document.body.appendChild(overlay);
+            // 手机端用自定义弹窗代替 confirm（避免被浏览器拦截）
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;';
+            overlay.innerHTML = `<div style="background:white;border-radius:16px;padding:24px;width:80%;max-width:320px;text-align:center;">
+                <p style="margin-bottom:20px;font-size:16px;">确定删除这个订单吗？</p>
+                <div style="display:flex;gap:12px;">
+                    <button id="cancelDelBtn" style="flex:1;padding:12px;border:1px solid #ddd;background:#f5f5f5;border-radius:10px;font-size:16px;">取消</button>
+                    <button id="confirmDelBtn" style="flex:1;padding:12px;background:#e74c3c;color:white;border:none;border-radius:10px;font-size:16px;">删除</button>
+                </div>
+            </div>`;
+            document.body.appendChild(overlay);
 
-    const cleanup = () => overlay.remove();
+            const cleanup = () => overlay.remove();
 
-    document.getElementById('cancelDelBtn').onclick = cleanup;
-    overlay.onclick = (e) => { if (e.target === overlay) cleanup(); };
+            document.getElementById('cancelDelBtn').onclick = cleanup;
+            overlay.onclick = (e) => { if (e.target === overlay) cleanup(); };
 
-    document.getElementById('confirmDelBtn').onclick = async () => {
-        cleanup();
-        try {
-            await ensureDB();
-            const tx = db.transaction(STORE_NAME, 'readwrite');
-            const store = tx.objectStore(STORE_NAME);
-            store.delete(id);
-            await new Promise((resolve, reject) => {
-                tx.oncomplete = resolve;
-                tx.onerror = () => reject(tx.error);
-            });
-            showToast('🗑️ 已删除');
-            refreshAll();
-        } catch (err) {
-            alert('删除失败：' + err.message);
+            document.getElementById('confirmDelBtn').onclick = async () => {
+                cleanup();
+                try {
+                    await ensureDB();
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    const store = tx.objectStore(STORE_NAME);
+                    store.delete(id);
+                    await new Promise((resolve, reject) => {
+                        tx.oncomplete = resolve;
+                        tx.onerror = () => reject(tx.error);
+                    });
+                    showToast('🗑️ 已删除');
+                    await refreshAll();
+                    backupToLocalStorage();   // 新增备份
+                } catch (err) {
+                    alert('删除失败：' + err.message);
+                }
+            };
         }
-    };
-}
 
         // ===================== 统计更新 =====================
         async function updateDateStats() {
@@ -867,7 +925,8 @@
                                 newTx.onerror = () => reject(newTx.error);
                             });
                             showToast('📥 数据导入成功');
-                            refreshAll();
+                            await refreshAll();
+                            backupToLocalStorage();   // 新增备份
                         } catch (err) {
                             alert('导入失败：' + err.message);
                         }
@@ -909,6 +968,7 @@
                 selectedDate = today;
                 document.getElementById('reportMonth').value = today.slice(0,7);
                 loadNotifyUI();
+                await restoreFromLocalStorageIfNeeded();  // 新增：尝试从 localStorage 恢复
                 await refreshAll();
                 if (window.Notification && Notification.permission === 'default') {
                     requestNotificationPermission();
